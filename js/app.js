@@ -426,7 +426,8 @@ class Shell {
   async leave() {
     this.player.pause();
     this.closeSheets();
-    if (editor.project) { this.makeThumbNow(); await editor.saveNow(); }
+    if (editor.project && editor.edited) { this.makeThumbNow(); await editor.saveNow(); }
+    else if (editor.project) await editor.flush();
     location.hash = '';
     show('home');
     renderHome();
@@ -541,7 +542,7 @@ class Shell {
     async function wake() { try { return await navigator.wakeLock?.request('screen'); } catch { return null; } }
     const self = this;
     async function run() {
-      await editor.saveNow();
+      await editor.flush();
       const bar = h('div.progress.big', h('i')), pct = h('b.exp-pct', '0%'), line = h('p.muted', 'Menyiapkan…');
       main.replaceChildren(h('div.exp-run', pct, bar, line, h('p.note', 'Biarkan halaman ini terbuka. Semua diproses di perangkat Anda.')));
       others.remove(); goBtn.remove();
@@ -602,7 +603,11 @@ async function boot() {
   sampleMedia();
   const m = location.hash.match(/#p=(.+)/);
   if (m) { await openProject(m[1]); } else { show('home'); await renderHome(); }
-  window.addEventListener('beforeunload', () => { if (editor.project) editor.saveNow(); });
+  // only a waiting autosave is written on hide/unload: an unchanged in-memory copy must not overwrite a newer one
+  const flush = () => { if (editor.project) editor.flush(); };
+  window.addEventListener('beforeunload', flush);
+  window.addEventListener('pagehide', flush);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); });
   setTimeout(() => sweepMedia(3 * 864e5).catch(() => {}), 8000);
 }
 window.AMATU_CUT = { editor, get shell() { return shell; }, openEditor, newProject, TEMPLATES, applyTemplate, exportVideo, exportAudio, getAudio, isVisual, isSrcTimed, debounce };

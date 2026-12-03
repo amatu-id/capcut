@@ -32,16 +32,23 @@ export class Editor extends Emitter {
   constructor() {
     super();
     this.project = null; this.sel = null; this.history = new History();
-    this.save = debounce(() => this.saveNow(), 500);
+    const later = debounce(() => this.saveNow(), 500);
+    // pending = an edit not written yet; edited = something changed since the project was opened
+    this.save = () => { this.pending = true; this.edited = true; later(); };
+    this.save.cancel = () => later.cancel();
+    this.pending = false; this.edited = false;
     this.clipboard = null; this.imported = new Set();
     mediaBus.on('added', (m) => { if (this.project) { this.imported.add(m.id); this.save(); } });
   }
   open(p) {
-    this.project = p; this.sel = null; this.history.reset(p); this.imported = new Set();
+    this.project = p; this.sel = null; this.history.reset(p); this.imported = new Set(); this.pending = false; this.edited = false;
     this.emit('open', p); this.emit('change');
   }
+  /** Writes a waiting autosave now (hide/unload/leave); never rewrites an unchanged project. */
+  async flush() { if (!this.pending) return; this.save.cancel(); await this.saveNow(); }
   async saveNow() {
     if (!this.project) return;
+    this.pending = false; this.save.cancel();
     const p = this.project;
     p.updated = Date.now();
     const ids = usedMediaIds(p);
